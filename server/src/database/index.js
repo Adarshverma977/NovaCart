@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { env } from "../config/env.js";
+import logger from "../infrastructure/logging/logger.js";
 
 export const connectDatabase = async () => {
   try {
@@ -7,9 +8,16 @@ export const connectDatabase = async () => {
       serverSelectionTimeoutMS: 5000,
     });
 
-    console.log(`MongoDB connected: ${mongoose.connection.host}`);
+    logger.info("MongoDB connected successfully", {
+      host: mongoose.connection.host,
+      database: mongoose.connection.name,
+    });
   } catch (error) {
-    console.error("MongoDB connection failed:", error.message);
+    logger.error("MongoDB connection failed", {
+      message: error.message,
+      stack: error.stack,
+    });
+
     throw error;
   }
 };

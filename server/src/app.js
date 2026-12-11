@@ -8,6 +8,7 @@ import notFoundMiddleware from "./middlewares/not-found.middleware.js";
 import errorMiddleware from "./middlewares/error.middleware.js";
 import { API_PREFIX } from "./shared/constants/app.constants.js";
 import apiRoutes from "./routes/index.js";
+import requestLogger from "./middlewares/request-logger.middleware.js";
 
 const app = express();
 
@@ -25,6 +26,7 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 app.use(express.urlencoded({ extended: true, limit: "10kb" }));
 app.use(cookieParser());
+app.use(requestLogger);
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
