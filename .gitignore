@@ -31,3 +31,5 @@ tmp/
 temp/
 
 server/logs/
+
+tests/
