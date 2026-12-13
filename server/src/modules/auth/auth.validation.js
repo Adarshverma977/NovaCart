@@ -2,8 +2,28 @@ import { z } from "zod";
 
 export const registerSchema = z.object({
   body: z.object({
-    name: z.string().trim().min(2).max(50),
-    email: z.string().trim().email(),
-    password: z.string().min(8).max(128),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Name must contain at least 2 characters")
+      .max(60, "Name cannot exceed 60 characters"),
+
+    email: z.string().trim().email("Please provide a valid email"),
+
+    password: z
+      .string()
+      .min(8, "Password must contain at least 8 characters")
+      .max(72, "Password cannot exceed 72 characters"),
+  }),
+});
+
+export const loginSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email("Please provide a valid email"),
+
+    password: z
+      .string()
+      .min(1, "Password is required")
+      .max(72, "Invalid password"),
   }),
 });
