@@ -1,4 +1,9 @@
-import { registerUser, loginUser } from "../services/auth.service.js";
+import {
+  registerUser,
+  loginUser,
+  refreshUserToken,
+  logoutUser,
+} from "../services/auth.service.js";
 
 import { sendSuccess } from "../../shared/utils/response.util.js";
 
@@ -19,5 +24,15 @@ export const login = async (req, res) => {
     statusCode: 200,
     message: "Login successful",
     data: result,
+  });
+};
+
+export const logout = async (req, res) => {
+  await logoutUser(req.validated.body.refreshToken);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Logout successful",
+    data: null,
   });
 };
