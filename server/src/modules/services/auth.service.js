@@ -1,6 +1,19 @@
+import { env } from "../../config/env.js";
 import User from "../models/user.model.js";
+import Session from "../models/session.model.js";
 import AppError from "../../shared/errors/AppError.js";
-import { hashPassword, comparePassword } from "../../shared/utils/password.util.js";
+
+import {
+  hashPassword,
+  comparePassword,
+} from "../../shared/utils/password.util.js";
+
+import {
+  generateAccessToken,
+  generateRefreshToken,
+  hashRefreshToken,
+  verifyRefreshToken,
+} from "../../shared/utils/token.util.js";
 
 export const registerUser = async (userData) => {
   const { name, email, password } = userData;
@@ -29,32 +42,80 @@ export const registerUser = async (userData) => {
   return userObject;
 };
 
-
 export const loginUser = async (loginData) => {
   const { email, password } = loginData;
 
   const normalizedEmail = email.toLowerCase().trim();
 
   const user = await User.findOne({
-    email: normalizedEmail
+    email: normalizedEmail,
   }).select("+password");
 
-  if (!user) {
+  if (!user || !(await comparePassword(password, user.password))) {
     throw new AppError("Invalid email or password", 401);
   }
 
-  const isPasswordValid = await comparePassword(
-    password,
-    user.password
-  );
+  const accessToken = generateAccessToken(user._id, user.role);
+  const refreshToken = generateRefreshToken(user._id);
 
-  if (!isPasswordValid) {
-    throw new AppError("Invalid email or password", 401);
-  }
+  const refreshTokenHash = hashRefreshToken(refreshToken);
+
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+  await Session.create({
+    user: user._id,
+    refreshTokenHash,
+    expiresAt,
+  });
 
   const userObject = user.toObject();
   delete userObject.password;
 
-  return userObject;
+  return {
+    user: userObject,
+    accessToken,
+    refreshToken,
+  };
 };
 
+export const refreshUserToken = async (token) => {
+  let decoded;
+
+  try {
+    decoded = verifyRefreshToken(token);
+  } catch {
+    throw new AppError("Invalid or expired refresh token", 401);
+  }
+
+  const refreshTokenHash = hashRefreshToken(token);
+
+  const session = await Session.findOne({
+    user: decoded.userId,
+    refreshTokenHash,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() },
+  });
+
+  if (!session) {
+    throw new AppError("Session is invalid or expired", 401);
+  }
+
+  const user = await User.findById(decoded.userId);
+
+  if (!user || !user.isActive) {
+    throw new AppError("User account is unavailable", 401);
+  }
+
+  const newAccessToken = generateAccessToken(user._id, user.role);
+  const newRefreshToken = generateRefreshToken(user._id);
+
+  session.refreshTokenHash = hashRefreshToken(newRefreshToken);
+  session.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+  await session.save();
+
+  return {
+    accessToken: newAccessToken,
+    refreshToken: newRefreshToken,
+  };
+};
