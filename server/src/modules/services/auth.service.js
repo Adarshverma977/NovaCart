@@ -119,3 +119,22 @@ export const refreshUserToken = async (token) => {
     refreshToken: newRefreshToken,
   };
 };
+
+export const logoutUser = async (token) => {
+  const refreshTokenHash = hashRefreshToken(token);
+
+  const session = await Session.findOne({
+    refreshTokenHash,
+    revokedAt: null,
+  });
+
+  if (!session) {
+    throw new AppError("Session not found or already logged out", 404);
+  }
+
+  session.revokedAt = new Date();
+
+  await session.save();
+
+  return true;
+};
