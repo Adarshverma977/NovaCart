@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { register, login } from "../controllers/auth.controller.js";
+import { register, login, logout } from "../controllers/auth.controller.js";
 
 import validateMiddleware from "../../middlewares/validate.middleware.js";
 
@@ -16,5 +16,11 @@ router.post(
 );
 
 router.post("/login", validateMiddleware(loginSchema), asyncHandler(login));
+
+router.post(
+  "/logout",
+  validateMiddleware(refreshTokenSchema),
+  asyncHandler(logout),
+);
 
 export default router;
