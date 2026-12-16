@@ -1,7 +1,7 @@
-import { env } from "../../config/env.js";
 import User from "../models/user.model.js";
 import Session from "../models/session.model.js";
 import AppError from "../../shared/errors/AppError.js";
+import { sendVerificationEmail } from "./email-verification.service.js";
 
 import {
   hashPassword,
@@ -36,6 +36,8 @@ export const registerUser = async (userData) => {
     password: hashedPassword,
   });
 
+  await sendVerificationEmail(user);
+
   const userObject = user.toObject();
   delete userObject.password;
 
@@ -53,6 +55,14 @@ export const loginUser = async (loginData) => {
 
   if (!user || !(await comparePassword(password, user.password))) {
     throw new AppError("Invalid email or password", 401);
+  }
+
+  if (!user.isActive) {
+    throw new AppError("Your account is inactive", 403);
+  }
+
+  if (!user.isEmailVerified) {
+    throw new AppError("Please verify your email before logging in", 403);
   }
 
   const accessToken = generateAccessToken(user._id, user.role);
@@ -104,6 +114,10 @@ export const refreshUserToken = async (token) => {
 
   if (!user || !user.isActive) {
     throw new AppError("User account is unavailable", 401);
+  }
+
+  if (!user.isEmailVerified) {
+    throw new AppError("Please verify your email first", 403);
   }
 
   const newAccessToken = generateAccessToken(user._id, user.role);
