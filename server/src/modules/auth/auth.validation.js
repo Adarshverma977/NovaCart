@@ -33,3 +33,15 @@ export const refreshTokenSchema = z.object({
     refreshToken: z.string().min(1, "Refresh token is required"),
   }),
 });
+
+export const verifyEmailSchema = z.object({
+  query: z.object({
+    token: z.string().min(1, "Verification token is required"),
+  }),
+});
+
+export const resendVerificationSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email("Please provide a valid email"),
+  }),
+});

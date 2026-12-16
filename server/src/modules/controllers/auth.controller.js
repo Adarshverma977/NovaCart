@@ -7,6 +7,8 @@ import {
 
 import { sendSuccess } from "../../shared/utils/response.util.js";
 
+import { verifyUserEmail } from "../services/email-verification.service.js";
+
 export const register = async (req, res) => {
   const user = await registerUser(req.validated.body);
 
@@ -33,6 +35,16 @@ export const logout = async (req, res) => {
   return sendSuccess(res, {
     statusCode: 200,
     message: "Logout successful",
+    data: null,
+  });
+};
+
+export const verifyEmail = async (req, res) => {
+  await verifyUserEmail(req.validated.query.token);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Email verified successfully",
     data: null,
   });
 };
