@@ -1,3 +1,6 @@
+import mongoose from "mongoose";
+import crypto from "node:crypto";
+import { consumeRateLimit } from "../../infrastructure/cache/redis.service.js";
 import EmailVerification from "../models/email-verification.model.js";
 import AppError from "../../shared/errors/AppError.js";
 import { env } from "../../config/env.js";
@@ -50,38 +53,79 @@ export const verifyUserEmail = async (token) => {
   }
 
   const tokenHash = hashEmailVerificationToken(token);
+  const mongoSession = await mongoose.startSession();
 
-  const verification = await EmailVerification.findOne({
-    tokenHash,
-    usedAt: null,
-    expiresAt: { $gt: new Date() },
-  });
+  try {
+    let verified = false;
 
-  if (!verification) {
-    throw new AppError("Invalid or expired verification link", 400);
+    await mongoSession.withTransaction(async () => {
+      const verification = await EmailVerification.findOne({
+        tokenHash,
+        usedAt: null,
+        expiresAt: { $gt: new Date() },
+      }).session(mongoSession);
+
+      if (!verification) {
+        throw new AppError("Invalid or expired verification link", 400);
+      }
+
+      const user = await User.findById(verification.user).session(mongoSession);
+
+      if (!user) {
+        throw new AppError("User account not found", 404);
+      }
+
+      if (user.isEmailVerified) {
+        throw new AppError("Email is already verified", 400);
+      }
+
+      verification.usedAt = new Date();
+      await verification.save({ session: mongoSession });
+
+      user.isEmailVerified = true;
+      await user.save({ session: mongoSession });
+
+      verified = true;
+    });
+
+    return verified;
+  } finally {
+    await mongoSession.endSession();
   }
-
-  const user = await User.findById(verification.user);
-
-  if (!user) {
-    throw new AppError("User account not found", 404);
-  }
-
-  if (user.isEmailVerified) {
-    throw new AppError("Email is already verified", 400);
-  }
-
-  verification.usedAt = new Date();
-  await verification.save();
-
-  user.isEmailVerified = true;
-  await user.save();
-
-  return true;
 };
 
-export const resendVerificationEmail = async (email) => {
+
+export const resendVerificationEmail = async (email, ipAddress) => {
   const normalizedEmail = email.toLowerCase().trim();
+
+  const emailHash = crypto
+    .createHash("sha256")
+    .update(normalizedEmail)
+    .digest("hex");
+
+    const ipHash = crypto.createHash("sha256").update(ipAddress).digest("hex");
+
+    const ipRateLimit = await consumeRateLimit({
+      key: `email-verification-ip:${ipHash}`,
+      limit: 20,
+      windowSeconds: 3600,
+      cooldownSeconds: 3,
+    });
+
+    if (!ipRateLimit.allowed) {
+      return true;
+    }
+
+  const rateLimit = await consumeRateLimit({
+    key: `email-verification:${emailHash}`,
+    limit: 5,
+    windowSeconds: 3600,
+    cooldownSeconds: 60,
+  });
+
+  if (!rateLimit.allowed) {
+    return true;
+  }
 
   const user = await User.findOne({
     email: normalizedEmail,

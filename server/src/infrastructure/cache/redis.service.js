@@ -40,3 +40,44 @@ export const clearCacheByPattern = async (pattern) => {
 
   return deletedCount;
 };
+
+export const consumeRateLimit = async ({
+  key,
+  limit,
+  windowSeconds,
+  cooldownSeconds,
+}) => {
+  const script = `
+    local count = redis.call("GET", KEYS[1])
+    local cooldown = redis.call("TTL", KEYS[2])
+
+    if cooldown > 0 then
+      return {0, "cooldown", cooldown}
+    end
+
+    if count and tonumber(count) >= tonumber(ARGV[1]) then
+      return {0, "limit", redis.call("TTL", KEYS[1])}
+    end
+
+    local current = redis.call("INCR", KEYS[1])
+
+    if current == 1 then
+      redis.call("EXPIRE", KEYS[1], ARGV[2])
+    end
+
+    redis.call("SET", KEYS[2], "1", "EX", ARGV[3])
+
+    return {1, "allowed", 0}
+  `;
+
+  const result = await redisClient.eval(script, {
+    keys: [`${key}:window`, `${key}:cooldown`],
+    arguments: [String(limit), String(windowSeconds), String(cooldownSeconds)],
+  });
+
+  return {
+    allowed: Number(result[0]) === 1,
+    reason: result[1],
+    retryAfter: Number(result[2]),
+  };
+};
