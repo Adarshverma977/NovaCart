@@ -1,9 +1,31 @@
 import { Router } from "express";
-import { register, login, logout, verifyEmail } from "../controllers/auth.controller.js";
+
+import {
+  register,
+  login,
+  logout,
+  verifyEmail,
+  resendVerification,
+  refresh,
+  getSessions,
+  revokeSession,
+  forgotPasswordController,
+  resetPasswordController,
+} from "../controllers/auth.controller.js";
 
 import validateMiddleware from "../../middlewares/validate.middleware.js";
+import protect from "../../middlewares/auth.middleware.js";
 
-import { registerSchema, loginSchema, refreshTokenSchema, verifyEmailSchema } from "../auth/auth.validation.js";
+import {
+  registerSchema,
+  loginSchema,
+  refreshTokenSchema,
+  verifyEmailSchema,
+  resendVerificationSchema,
+  revokeSessionSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} from "../auth/auth.validation.js";
 
 import asyncHandler from "../../shared/utils/asyncHandler.js";
 
@@ -21,12 +43,45 @@ router.get(
   asyncHandler(verifyEmail),
 );
 
+router.post(
+  "/resend-verification",
+  validateMiddleware(resendVerificationSchema),
+  asyncHandler(resendVerification),
+);
+
 router.post("/login", validateMiddleware(loginSchema), asyncHandler(login));
+
+router.post(
+  "/refresh",
+  validateMiddleware(refreshTokenSchema),
+  asyncHandler(refresh),
+);
+
+router.post(
+  "/forgot-password",
+  validateMiddleware(forgotPasswordSchema),
+  asyncHandler(forgotPasswordController),
+);
+
+router.post(
+  "/reset-password",
+  validateMiddleware(resetPasswordSchema),
+  asyncHandler(resetPasswordController),
+);
 
 router.post(
   "/logout",
   validateMiddleware(refreshTokenSchema),
   asyncHandler(logout),
+);
+
+router.get("/sessions", protect, asyncHandler(getSessions));
+
+router.delete(
+  "/sessions/:sessionId",
+  protect,
+  validateMiddleware(revokeSessionSchema),
+  asyncHandler(revokeSession),
 );
 
 export default router;

@@ -7,7 +7,20 @@ import {
 
 import { sendSuccess } from "../../shared/utils/response.util.js";
 
-import { verifyUserEmail } from "../services/email-verification.service.js";
+import {
+  verifyUserEmail,
+  resendVerificationEmail,
+} from "../services/email-verification.service.js";
+
+import {
+  getUserSessions,
+  revokeUserSession,
+} from "../services/session.service.js";
+
+import {
+  forgotPassword,
+  resetPassword,
+} from "../services/password-reset.service.js";
 
 export const register = async (req, res) => {
   const user = await registerUser(req.validated.body);
@@ -45,6 +58,69 @@ export const verifyEmail = async (req, res) => {
   return sendSuccess(res, {
     statusCode: 200,
     message: "Email verified successfully",
+    data: null,
+  });
+};
+
+export const resendVerification = async (req, res) => {
+  await resendVerificationEmail(req.validated.body.email, req.ip);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "If the account is eligible, a verification email will be sent",
+    data: null,
+  });
+};
+
+export const getSessions = async (req, res) => {
+  const sessions = await getUserSessions(req.user._id);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Sessions retrieved successfully",
+    data: { sessions },
+  });
+};
+
+export const revokeSession = async (req, res) => {
+  await revokeUserSession(req.user._id, req.validated.params.sessionId);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Session revoked successfully",
+    data: null,
+  });
+};
+
+export const refresh = async (req, res) => {
+  const result = await refreshUserToken(req.validated.body.refreshToken);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Access token refreshed successfully",
+    data: result,
+  });
+};
+
+export const forgotPasswordController = async (req, res) => {
+  await forgotPassword(req.validated.body.email);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message:
+      "If the account is eligible, password reset instructions will be sent",
+    data: null,
+  });
+};
+
+export const resetPasswordController = async (req, res) => {
+  const { token, newPassword } = req.validated.body;
+
+  await resetPassword(token, newPassword);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Password reset successfully. Please login again.",
     data: null,
   });
 };
