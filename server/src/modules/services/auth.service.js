@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import mongoose from "mongoose";
 import User from "../models/user.model.js";
 import Session from "../models/session.model.js";
 import AppError from "../../shared/errors/AppError.js";
@@ -72,8 +74,11 @@ export const loginUser = async (loginData) => {
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
+  const familyId = crypto.randomUUID();
+
   await Session.create({
     user: user._id,
+    familyId,
     refreshTokenHash,
     expiresAt,
   });
@@ -98,57 +103,158 @@ export const refreshUserToken = async (token) => {
   }
 
   const refreshTokenHash = hashRefreshToken(token);
+  const mongoSession = await mongoose.startSession();
+
+  let result = null;
+  let reuseDetected = false;
+
+  try {
+    await mongoSession.withTransaction(async () => {
+      const currentSession = await Session.findOne({
+        user: decoded.userId,
+        refreshTokenHash,
+      }).session(mongoSession);
+
+      if (!currentSession) {
+        throw new AppError("Session not found or expired", 401);
+      }
+
+      if (currentSession.revokedAt) {
+        if (currentSession.replacedByTokenHash) {
+          await Session.updateMany(
+            {
+              user: decoded.userId,
+              familyId: currentSession.familyId,
+              revokedAt: null,
+            },
+            {
+              $set: {
+                revokedAt: new Date(),
+              },
+            },
+            {
+              session: mongoSession,
+            },
+          );
+
+          reuseDetected = true;
+          return;
+        }
+
+        throw new AppError("Session has been revoked", 401);
+      }
+
+      if (currentSession.expiresAt <= new Date()) {
+        throw new AppError("Session has expired", 401);
+      }
+
+      const user = await User.findById(decoded.userId).session(mongoSession);
+
+      if (!user || !user.isActive || !user.isEmailVerified) {
+        throw new AppError("User account is unavailable", 401);
+      }
+
+      const newAccessToken = generateAccessToken(user._id, user.role);
+
+      const newRefreshToken = generateRefreshToken(user._id);
+
+      const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
+
+      const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+      const revokedSession = await Session.findOneAndUpdate(
+        {
+          _id: currentSession._id,
+          refreshTokenHash,
+          revokedAt: null,
+          expiresAt: { $gt: new Date() },
+        },
+        {
+          $set: {
+            revokedAt: new Date(),
+            replacedByTokenHash: newRefreshTokenHash,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+          session: mongoSession,
+        },
+      );
+
+      if (!revokedSession) {
+        throw new AppError("Refresh token has already been used", 401);
+      }
+
+      await Session.create(
+        [
+          {
+            user: user._id,
+            familyId: currentSession.familyId,
+            refreshTokenHash: newRefreshTokenHash,
+            expiresAt: newExpiresAt,
+          },
+        ],
+        {
+          session: mongoSession,
+        },
+      );
+
+      result = {
+        accessToken: newAccessToken,
+        refreshToken: newRefreshToken,
+      };
+    });
+
+    if (reuseDetected) {
+      throw new AppError(
+        "Refresh token reuse detected. Session family has been revoked.",
+        401,
+      );
+    }
+
+    if (!result) {
+      throw new AppError("Unable to refresh session", 401);
+    }
+
+    return result;
+  } finally {
+    await mongoSession.endSession();
+  }
+};
+
+export const logoutUser = async (token) => {
+  let decoded;
+
+  try {
+    decoded = verifyRefreshToken(token);
+  } catch {
+    throw new AppError("Invalid or expired refresh token", 401);
+  }
+
+  const refreshTokenHash = hashRefreshToken(token);
 
   const session = await Session.findOne({
     user: decoded.userId,
     refreshTokenHash,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
   });
 
-  if (!session) {
-    throw new AppError("Session is invalid or expired", 401);
-  }
-
-  const user = await User.findById(decoded.userId);
-
-  if (!user || !user.isActive) {
-    throw new AppError("User account is unavailable", 401);
-  }
-
-  if (!user.isEmailVerified) {
-    throw new AppError("Please verify your email first", 403);
-  }
-
-  const newAccessToken = generateAccessToken(user._id, user.role);
-  const newRefreshToken = generateRefreshToken(user._id);
-
-  session.refreshTokenHash = hashRefreshToken(newRefreshToken);
-  session.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-  await session.save();
-
-  return {
-    accessToken: newAccessToken,
-    refreshToken: newRefreshToken,
-  };
-};
-
-export const logoutUser = async (token) => {
-  const refreshTokenHash = hashRefreshToken(token);
-
-  const session = await Session.findOne({
-    refreshTokenHash,
-    revokedAt: null,
-  });
-
-  if (!session) {
+  if (!session || session.revokedAt) {
     throw new AppError("Session not found or already logged out", 404);
   }
 
-  session.revokedAt = new Date();
-
-  await session.save();
+  await Session.updateMany(
+    {
+      user: decoded.userId,
+      familyId: session.familyId,
+      revokedAt: null,
+    },
+    {
+      $set: {
+        revokedAt: new Date(),
+      },
+    },
+  );
 
   return true;
 };
