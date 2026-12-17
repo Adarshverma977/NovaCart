@@ -45,3 +45,26 @@ export const resendVerificationSchema = z.object({
     email: z.string().trim().email("Please provide a valid email"),
   }),
 });
+
+export const revokeSessionSchema = z.object({
+  params: z.object({
+    sessionId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid session ID"),
+  }),
+});
+
+export const forgotPasswordSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email("Please provide a valid email"),
+  }),
+});
+
+export const resetPasswordSchema = z.object({
+  body: z.object({
+    token: z.string().min(1, "Reset token is required"),
+
+    newPassword: z
+      .string()
+      .min(8, "Password must contain at least 8 characters")
+      .max(72, "Password cannot exceed 72 characters"),
+  }),
+});
