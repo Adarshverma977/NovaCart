@@ -13,6 +13,15 @@ const sessionSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    replacedByTokenHash: {
+      type: String,
+      default: null,
+    },
+    familyId: {
+      type: String,
+      required: true,
+      index: true,
+    },
     expiresAt: {
       type: Date,
       required: true,
