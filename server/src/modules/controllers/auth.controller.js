@@ -3,6 +3,8 @@ import {
   loginUser,
   refreshUserToken,
   logoutUser,
+  changeUserPassword,
+  deactivateUserAccount,
 } from "../services/auth.service.js";
 
 import { sendSuccess } from "../../shared/utils/response.util.js";
@@ -103,7 +105,7 @@ export const refresh = async (req, res) => {
 };
 
 export const forgotPasswordController = async (req, res) => {
-  await forgotPassword(req.validated.body.email);
+  await forgotPassword(req.validated.body.email, req.ip);
 
   return sendSuccess(res, {
     statusCode: 200,
@@ -121,6 +123,30 @@ export const resetPasswordController = async (req, res) => {
   return sendSuccess(res, {
     statusCode: 200,
     message: "Password reset successfully. Please login again.",
+    data: null,
+  });
+};
+
+export const changePassword = async (req, res) => {
+  const { currentPassword, newPassword } = req.validated.body;
+
+  await changeUserPassword(req.user._id, currentPassword, newPassword);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Password changed successfully. Please login again.",
+    data: null,
+  });
+};
+
+export const deactivateAccount = async (req, res) => {
+  const { password } = req.validated.body;
+
+  await deactivateUserAccount(req.user._id, password);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Account deactivated successfully",
     data: null,
   });
 };

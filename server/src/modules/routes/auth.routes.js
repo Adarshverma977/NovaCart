@@ -11,6 +11,8 @@ import {
   revokeSession,
   forgotPasswordController,
   resetPasswordController,
+  changePassword,
+  deactivateAccount,
 } from "../controllers/auth.controller.js";
 
 import validateMiddleware from "../../middlewares/validate.middleware.js";
@@ -25,6 +27,8 @@ import {
   revokeSessionSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  changePasswordSchema,
+  deactivateAccountSchema,
 } from "../auth/auth.validation.js";
 
 import asyncHandler from "../../shared/utils/asyncHandler.js";
@@ -67,6 +71,20 @@ router.post(
   "/reset-password",
   validateMiddleware(resetPasswordSchema),
   asyncHandler(resetPasswordController),
+);
+
+router.patch(
+  "/change-password",
+  protect,
+  validateMiddleware(changePasswordSchema),
+  asyncHandler(changePassword),
+);
+
+router.delete(
+  "/account",
+  protect,
+  validateMiddleware(deactivateAccountSchema),
+  asyncHandler(deactivateAccount),
 );
 
 router.post(
