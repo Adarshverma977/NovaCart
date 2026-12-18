@@ -1,8 +1,10 @@
 import mongoose from "mongoose";
+import crypto from "node:crypto";
 import User from "../models/user.model.js";
 import PasswordReset from "../models/password-reset.model.js";
 import { env } from "../../config/env.js";
 import { addEmailJob } from "../../infrastructure/queues/email.producer.js";
+import { consumeRateLimit } from "../../infrastructure/cache/redis.service.js";
 import Session from "../models/session.model.js";
 import AppError from "../../shared/errors/AppError.js";
 import { hashPassword } from "../../shared/utils/password.util.js";
@@ -12,8 +14,37 @@ import {
   hashPasswordResetToken,
 } from "../../shared/utils/token.util.js";
 
-export const forgotPassword = async (email) => {
+export const forgotPassword = async (email, ipAddress) => {
   const normalizedEmail = email.toLowerCase().trim();
+
+  const emailHash = crypto
+    .createHash("sha256")
+    .update(normalizedEmail)
+    .digest("hex");
+
+  const ipHash = crypto.createHash("sha256").update(ipAddress).digest("hex");
+
+  const ipRateLimit = await consumeRateLimit({
+    key: `password-reset-ip:${ipHash}`,
+    limit: 20,
+    windowSeconds: 3600,
+    cooldownSeconds: 3,
+  });
+
+  if (!ipRateLimit.allowed) {
+    return true;
+  }
+
+  const emailRateLimit = await consumeRateLimit({
+    key: `password-reset:${emailHash}`,
+    limit: 5,
+    windowSeconds: 3600,
+    cooldownSeconds: 60,
+  });
+
+  if (!emailRateLimit.allowed) {
+    return true;
+  }
 
   const user = await User.findOne({
     email: normalizedEmail,
@@ -28,16 +59,32 @@ export const forgotPassword = async (email) => {
   const token = generatePasswordResetToken();
   const tokenHash = hashPasswordResetToken(token);
 
-  await PasswordReset.deleteMany({
-    user: user._id,
-    usedAt: null,
-  });
+  const mongoSession = await mongoose.startSession();
 
-  await PasswordReset.create({
-    user: user._id,
-    tokenHash,
-    expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-  });
+  try {
+    await mongoSession.withTransaction(async () => {
+      await PasswordReset.deleteMany(
+        {
+          user: user._id,
+          usedAt: null,
+        },
+        { session: mongoSession },
+      );
+
+      await PasswordReset.create(
+        [
+          {
+            user: user._id,
+            tokenHash,
+            expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+          },
+        ],
+        { session: mongoSession },
+      );
+    });
+  } finally {
+    await mongoSession.endSession();
+  }
 
   const resetUrl = `${env.CLIENT_URL}/reset-password?token=${token}`;
 
@@ -86,6 +133,7 @@ export const resetPassword = async (token, newPassword) => {
       const updatedResetRecord = await PasswordReset.findOneAndUpdate(
         {
           _id: resetRecord._id,
+          tokenHash,
           usedAt: null,
           expiresAt: { $gt: new Date() },
         },

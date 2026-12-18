@@ -6,7 +6,6 @@ const passwordResetSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
     tokenHash: {
       type: String,
@@ -29,6 +28,16 @@ const passwordResetSchema = new mongoose.Schema(
 );
 
 passwordResetSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+passwordResetSchema.index(
+  { user: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      usedAt: null,
+    },
+  },
+);
 
 const PasswordReset = mongoose.model("PasswordReset", passwordResetSchema);
 
