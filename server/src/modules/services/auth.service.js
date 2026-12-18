@@ -258,3 +258,125 @@ export const logoutUser = async (token) => {
 
   return true;
 };
+
+export const changeUserPassword = async (
+  userId,
+  currentPassword,
+  newPassword,
+) => {
+  const user = await User.findById(userId).select("+password");
+
+  if (!user || !user.isActive) {
+    throw new AppError("User account is unavailable", 404);
+  }
+
+  const isPasswordValid = await comparePassword(currentPassword, user.password);
+
+  if (!isPasswordValid) {
+    throw new AppError("Current password is incorrect", 401);
+  }
+
+  const hashedPassword = await hashPassword(newPassword);
+
+  const mongoSession = await mongoose.startSession();
+
+  try {
+    await mongoSession.withTransaction(async () => {
+      const updatedUser = await User.updateOne(
+        {
+          _id: userId,
+          isActive: true,
+          password: user.password,
+        },
+        {
+          $set: {
+            password: hashedPassword,
+          },
+        },
+        { session: mongoSession },
+      );
+
+      if (updatedUser.matchedCount !== 1) {
+        throw new AppError(
+          "Password was changed or account is unavailable. Please try again.",
+          409,
+        );
+      }
+
+      await Session.updateMany(
+        {
+          user: userId,
+          revokedAt: null,
+        },
+        {
+          $set: {
+            revokedAt: new Date(),
+          },
+        },
+        { session: mongoSession },
+      );
+    });
+  } finally {
+    await mongoSession.endSession();
+  }
+
+  return true;
+};
+
+export const deactivateUserAccount = async (userId, password) => {
+  const user = await User.findById(userId).select("+password");
+
+  if (!user || !user.isActive) {
+    throw new AppError("User account is unavailable", 404);
+  }
+
+  const isPasswordValid = await comparePassword(password, user.password);
+
+  if (!isPasswordValid) {
+    throw new AppError("Invalid password", 401);
+  }
+
+  const mongoSession = await mongoose.startSession();
+
+  try {
+    await mongoSession.withTransaction(async () => {
+      const updatedUser = await User.updateOne(
+        {
+          _id: userId,
+          isActive: true,
+          password: user.password,
+        },
+        {
+          $set: {
+            isActive: false,
+          },
+        },
+        { session: mongoSession },
+      );
+
+      if (updatedUser.matchedCount !== 1) {
+        throw new AppError(
+          "Account is unavailable or has already been deactivated",
+          409,
+        );
+      }
+
+      await Session.updateMany(
+        {
+          user: userId,
+          revokedAt: null,
+        },
+        {
+          $set: {
+            revokedAt: new Date(),
+          },
+        },
+        { session: mongoSession },
+      );
+    });
+  } finally {
+    await mongoSession.endSession();
+  }
+
+  return true;
+};
