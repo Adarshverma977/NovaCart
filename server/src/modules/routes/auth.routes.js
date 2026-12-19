@@ -13,6 +13,7 @@ import {
   resetPasswordController,
   changePassword,
   deactivateAccount,
+  updateProfile,
 } from "../controllers/auth.controller.js";
 
 import validateMiddleware from "../../middlewares/validate.middleware.js";
@@ -29,6 +30,7 @@ import {
   resetPasswordSchema,
   changePasswordSchema,
   deactivateAccountSchema,
+  updateProfileSchema,
 } from "../auth/auth.validation.js";
 
 import asyncHandler from "../../shared/utils/asyncHandler.js";
@@ -91,6 +93,13 @@ router.post(
   "/logout",
   validateMiddleware(refreshTokenSchema),
   asyncHandler(logout),
+);
+
+router.patch(
+  "/profile",
+  protect,
+  validateMiddleware(updateProfileSchema),
+  asyncHandler(updateProfile),
 );
 
 router.get("/sessions", protect, asyncHandler(getSessions));
