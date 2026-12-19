@@ -380,3 +380,35 @@ export const deactivateUserAccount = async (userId, password) => {
 
   return true;
 };
+
+export const updateUserProfile = async (userId, profileData) => {
+  const allowedUpdates = {};
+
+  if (profileData.name !== undefined) {
+    allowedUpdates.name = profileData.name;
+  }
+
+  if (profileData.profilePhoto !== undefined) {
+    allowedUpdates.profilePhoto = profileData.profilePhoto;
+  }
+
+  const updatedUser = await User.findOneAndUpdate(
+    {
+      _id: userId,
+      isActive: true,
+    },
+    {
+      $set: allowedUpdates,
+    },
+    {
+      new: true,
+      runValidators: true,
+    }
+  ).select("-password");
+
+  if (!updatedUser) {
+    throw new AppError("User account is unavailable", 404);
+  }
+
+  return updatedUser;
+};
