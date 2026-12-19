@@ -90,3 +90,27 @@ export const deactivateAccountSchema = z.object({
     password: z.string().min(1, "Password is required"),
   }),
 });
+
+export const updateProfileSchema = z.object({
+  body: z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(2, "Name must contain at least 2 characters")
+        .max(60, "Name cannot exceed 60 characters")
+        .optional(),
+
+      profilePhoto: z
+        .string()
+        .url("Please provide a valid profile photo URL")
+        .nullable()
+        .optional(),
+    })
+    .refine(
+      (data) => data.name !== undefined || data.profilePhoto !== undefined,
+      {
+        message: "At least one profile field is required",
+      },
+    ),
+});
