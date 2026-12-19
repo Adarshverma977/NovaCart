@@ -5,6 +5,7 @@ import {
   logoutUser,
   changeUserPassword,
   deactivateUserAccount,
+  updateUserProfile,
 } from "../services/auth.service.js";
 
 import { sendSuccess } from "../../shared/utils/response.util.js";
@@ -148,5 +149,15 @@ export const deactivateAccount = async (req, res) => {
     statusCode: 200,
     message: "Account deactivated successfully",
     data: null,
+  });
+};
+
+export const updateProfile = async (req, res) => {
+  const user = await updateUserProfile(req.user._id, req.validated.body);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Profile updated successfully",
+    data: { user },
   });
 };
