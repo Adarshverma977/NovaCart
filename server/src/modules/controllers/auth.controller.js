@@ -6,6 +6,8 @@ import {
   changeUserPassword,
   deactivateUserAccount,
   updateUserProfile,
+  getUserProfile,
+  uploadUserProfilePhoto,
 } from "../services/auth.service.js";
 
 import { sendSuccess } from "../../shared/utils/response.util.js";
@@ -158,6 +160,26 @@ export const updateProfile = async (req, res) => {
   return sendSuccess(res, {
     statusCode: 200,
     message: "Profile updated successfully",
+    data: { user },
+  });
+};
+
+export const getProfile = async (req, res) => {
+  const user = await getUserProfile(req.user._id);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Profile retrieved successfully",
+    data: { user },
+  });
+};
+
+export const uploadProfilePhoto = async (req, res) => {
+  const user = await uploadUserProfilePhoto(req.user._id, req.file);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Profile photo uploaded successfully",
     data: { user },
   });
 };

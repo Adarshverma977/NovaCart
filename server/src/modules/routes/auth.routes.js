@@ -14,10 +14,13 @@ import {
   changePassword,
   deactivateAccount,
   updateProfile,
+  getProfile,
+  uploadProfilePhoto,
 } from "../controllers/auth.controller.js";
 
 import validateMiddleware from "../../middlewares/validate.middleware.js";
 import protect from "../../middlewares/auth.middleware.js";
+import { uploadProfilePhoto as uploadProfilePhotoMiddleware } from "../../middlewares/upload.middleware.js";
 
 import {
   registerSchema,
@@ -101,6 +104,15 @@ router.patch(
   validateMiddleware(updateProfileSchema),
   asyncHandler(updateProfile),
 );
+
+router.post(
+  "/profile/photo",
+  protect,
+  uploadProfilePhotoMiddleware,
+  asyncHandler(uploadProfilePhoto),
+);
+
+router.get("/profile", protect, asyncHandler(getProfile));
 
 router.get("/sessions", protect, asyncHandler(getSessions));
 
