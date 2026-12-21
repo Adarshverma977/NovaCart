@@ -4,6 +4,10 @@ import User from "../models/user.model.js";
 import Session from "../models/session.model.js";
 import AppError from "../../shared/errors/AppError.js";
 import { sendVerificationEmail } from "./email-verification.service.js";
+import {
+  uploadImage,
+  deleteImage,
+} from "../../infrastructure/storage/imagekit.service.js";
 
 import {
   hashPassword,
@@ -69,11 +73,8 @@ export const loginUser = async (loginData) => {
 
   const accessToken = generateAccessToken(user._id, user.role);
   const refreshToken = generateRefreshToken(user._id);
-
   const refreshTokenHash = hashRefreshToken(refreshToken);
-
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
   const familyId = crypto.randomUUID();
 
   await Session.create({
@@ -155,11 +156,8 @@ export const refreshUserToken = async (token) => {
       }
 
       const newAccessToken = generateAccessToken(user._id, user.role);
-
       const newRefreshToken = generateRefreshToken(user._id);
-
       const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
-
       const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
       const revokedSession = await Session.findOneAndUpdate(
@@ -277,7 +275,6 @@ export const changeUserPassword = async (
   }
 
   const hashedPassword = await hashPassword(newPassword);
-
   const mongoSession = await mongoose.startSession();
 
   try {
@@ -403,7 +400,7 @@ export const updateUserProfile = async (userId, profileData) => {
     {
       new: true,
       runValidators: true,
-    }
+    },
   ).select("-password");
 
   if (!updatedUser) {
@@ -411,4 +408,81 @@ export const updateUserProfile = async (userId, profileData) => {
   }
 
   return updatedUser;
+};
+
+export const uploadUserProfilePhoto = async (userId, file) => {
+  if (!file || !file.buffer) {
+    throw new AppError("Profile photo is required", 400);
+  }
+
+  const uploadedImage = await uploadImage({
+    fileBuffer: file.buffer,
+    fileName: file.originalname,
+    folder: "/novacart/profile-photos",
+  });
+
+  let existingUser;
+  let updatedUser;
+
+  try {
+    existingUser = await User.findOne({
+      _id: userId,
+      isActive: true,
+    }).select("profilePhotoFileId");
+
+    if (!existingUser) {
+      throw new AppError("User account is unavailable", 404);
+    }
+
+    updatedUser = await User.findOneAndUpdate(
+      {
+        _id: userId,
+        isActive: true,
+      },
+      {
+        $set: {
+          profilePhoto: uploadedImage.url,
+          profilePhotoFileId: uploadedImage.fileId,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    ).select("-password");
+
+    if (!updatedUser) {
+      throw new AppError("User account is unavailable", 404);
+    }
+  } catch (error) {
+    try {
+      await deleteImage(uploadedImage.fileId);
+    } catch {}
+
+    throw error;
+  }
+
+  if (
+    existingUser.profilePhotoFileId &&
+    existingUser.profilePhotoFileId !== uploadedImage.fileId
+  ) {
+    try {
+      await deleteImage(existingUser.profilePhotoFileId);
+    } catch {}
+  }
+
+  return updatedUser;
+};
+
+export const getUserProfile = async (userId) => {
+  const user = await User.findOne({
+    _id: userId,
+    isActive: true,
+  }).select("-password");
+
+  if (!user) {
+    throw new AppError("User account is unavailable", 404);
+  }
+
+  return user;
 };
