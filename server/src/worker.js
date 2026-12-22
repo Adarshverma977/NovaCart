@@ -1,19 +1,28 @@
 import { emailWorker } from "./infrastructure/queues/workers/email.worker.js";
+import { imageCleanupWorker } from "./infrastructure/queues/workers/image-cleanup.worker.js";
+import { redisConnection } from "./infrastructure/queues/redis.connection.js";
 import logger from "./infrastructure/logging/logger.js";
 
 emailWorker.on("ready", () => {
   logger.info("NovaCart email worker is ready");
 });
 
+imageCleanupWorker.on("ready", () => {
+  logger.info("NovaCart image cleanup worker is ready");
+});
+
 const shutdownWorker = async (signal) => {
-  logger.info(`${signal} received. Shutting down email worker...`);
+  logger.info(`${signal} received. Shutting down workers...`);
 
   try {
-    await emailWorker.close();
-    logger.info("Email worker shut down successfully");
+    await Promise.all([emailWorker.close(), imageCleanupWorker.close()]);
+
+    await redisConnection.quit();
+
+    logger.info("NovaCart workers and Redis connection shut down successfully");
     process.exit(0);
   } catch (error) {
-    logger.error("Email worker shutdown failed", {
+    logger.error("Worker shutdown failed", {
       message: error.message,
     });
 
