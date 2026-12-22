@@ -1,4 +1,5 @@
 import imagekit from "./imagekit.js";
+import sharp from "sharp";
 import AppError from "../../shared/errors/AppError.js";
 
 export const uploadImage = async ({ fileBuffer, fileName, folder }) => {
@@ -7,9 +8,25 @@ export const uploadImage = async ({ fileBuffer, fileName, folder }) => {
   }
 
   try {
+    const optimizedBuffer = await sharp(fileBuffer, {
+      limitInputPixels: 16_000_000,
+    })
+      .rotate()
+      .resize({
+        width: 1200,
+        height: 1200,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({
+        quality: 80,
+        effort: 4,
+      })
+      .toBuffer();
+
     const uploadedImage = await imagekit.upload({
-      file: fileBuffer,
-      fileName,
+      file: optimizedBuffer,
+      fileName: `${fileName.replace(/\.[^/.]+$/, "")}.webp`,
       folder,
       useUniqueFileName: true,
     });
@@ -21,6 +38,10 @@ export const uploadImage = async ({ fileBuffer, fileName, folder }) => {
       thumbnailUrl: uploadedImage.thumbnailUrl,
     };
   } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+
     throw new AppError("Image upload failed", 502);
   }
 };
