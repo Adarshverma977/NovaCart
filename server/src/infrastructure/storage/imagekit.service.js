@@ -1,6 +1,8 @@
 import imagekit from "./imagekit.js";
 import sharp from "sharp";
 import AppError from "../../shared/errors/AppError.js";
+import logger from "../logging/logger.js";
+import { addImageCleanupJob } from "../queues/image-cleanup.producer.js";
 
 export const uploadImage = async ({ fileBuffer, fileName, folder }) => {
   if (!fileBuffer || !fileName) {
@@ -46,12 +48,37 @@ export const uploadImage = async ({ fileBuffer, fileName, folder }) => {
   }
 };
 
-export const deleteImage = async (fileId) => {
+export const deleteImageDirect = async (fileId) => {
   if (!fileId) return;
 
   try {
     await imagekit.deleteFile(fileId);
   } catch (error) {
+    logger.error("ImageKit deletion failed", {
+      fileId,
+      message: error.message,
+      statusCode: error.statusCode,
+      help: error.help,
+      name: error.name,
+    });
+
     throw new AppError("Image deletion failed", 502);
+  }
+};
+
+export const deleteImage = async (fileId) => {
+  if (!fileId) return;
+
+  try {
+    await deleteImageDirect(fileId);
+  } catch {
+    try {
+      await addImageCleanupJob(fileId);
+    } catch {
+      throw new AppError(
+        "Image deletion failed and cleanup job could not be scheduled",
+        502,
+      );
+    }
   }
 };
