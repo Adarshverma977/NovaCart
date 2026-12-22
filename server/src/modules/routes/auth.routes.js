@@ -16,6 +16,7 @@ import {
   updateProfile,
   getProfile,
   uploadProfilePhoto,
+  removeProfilePhoto,
 } from "../controllers/auth.controller.js";
 
 import validateMiddleware from "../../middlewares/validate.middleware.js";
@@ -111,6 +112,8 @@ router.post(
   uploadProfilePhotoMiddleware,
   asyncHandler(uploadProfilePhoto),
 );
+
+router.delete("/profile/photo", protect, asyncHandler(removeProfilePhoto));
 
 router.get("/profile", protect, asyncHandler(getProfile));
 

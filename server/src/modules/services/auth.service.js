@@ -321,7 +321,9 @@ export const changeUserPassword = async (
 };
 
 export const deactivateUserAccount = async (userId, password) => {
-  const user = await User.findById(userId).select("+password");
+  const user = await User.findById(userId).select(
+    "+password profilePhotoFileId",
+  );
 
   if (!user || !user.isActive) {
     throw new AppError("User account is unavailable", 404);
@@ -333,6 +335,7 @@ export const deactivateUserAccount = async (userId, password) => {
     throw new AppError("Invalid password", 401);
   }
 
+  const oldFileId = user.profilePhotoFileId;
   const mongoSession = await mongoose.startSession();
 
   try {
@@ -346,6 +349,8 @@ export const deactivateUserAccount = async (userId, password) => {
         {
           $set: {
             isActive: false,
+            profilePhoto: null,
+            profilePhotoFileId: null,
           },
         },
         { session: mongoSession },
@@ -373,6 +378,12 @@ export const deactivateUserAccount = async (userId, password) => {
     });
   } finally {
     await mongoSession.endSession();
+  }
+
+  if (oldFileId) {
+    try {
+      await deleteImage(oldFileId);
+    } catch {}
   }
 
   return true;
@@ -485,4 +496,46 @@ export const getUserProfile = async (userId) => {
   }
 
   return user;
+};
+
+export const removeUserProfilePhoto = async (userId) => {
+  const user = await User.findOne({
+    _id: userId,
+    isActive: true,
+  }).select("profilePhotoFileId");
+
+  if (!user) {
+    throw new AppError("User account is unavailable", 404);
+  }
+
+  const oldFileId = user.profilePhotoFileId;
+
+  const updatedUser = await User.findOneAndUpdate(
+    {
+      _id: userId,
+      isActive: true,
+    },
+    {
+      $set: {
+        profilePhoto: null,
+        profilePhotoFileId: null,
+      },
+    },
+    {
+      new: true,
+      runValidators: true,
+    },
+  ).select("-password");
+
+  if (!updatedUser) {
+    throw new AppError("User account is unavailable", 404);
+  }
+
+  if (oldFileId) {
+    try {
+      await deleteImage(oldFileId);
+    } catch {}
+  }
+
+  return updatedUser;
 };

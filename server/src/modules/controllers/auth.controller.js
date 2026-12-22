@@ -8,6 +8,7 @@ import {
   updateUserProfile,
   getUserProfile,
   uploadUserProfilePhoto,
+  removeUserProfilePhoto,
 } from "../services/auth.service.js";
 
 import { sendSuccess } from "../../shared/utils/response.util.js";
@@ -180,6 +181,16 @@ export const uploadProfilePhoto = async (req, res) => {
   return sendSuccess(res, {
     statusCode: 200,
     message: "Profile photo uploaded successfully",
+    data: { user },
+  });
+};
+
+export const removeProfilePhoto = async (req, res) => {
+  const user = await removeUserProfilePhoto(req.user._id);
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: "Profile photo removed successfully",
     data: { user },
   });
 };
