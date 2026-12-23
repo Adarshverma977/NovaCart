@@ -3,6 +3,8 @@ import {
   getImageCleanupQueueStatus,
   getFailedImageCleanupJobsController,
   retryFailedImageCleanupJobController,
+  getFailedImageCleanupJobDetailsController,
+  getQueueAuditHistoryController,
 } from "../controllers/queue.controller.js";
 import protect from "../../middlewares/auth.middleware.js";
 import authorize from "../../middlewares/authorize.middleware.js";
@@ -19,9 +21,16 @@ router.get(
   asyncHandler(getFailedImageCleanupJobsController),
 );
 
+router.get(
+  "/image-cleanup/failed/:jobId",
+  asyncHandler(getFailedImageCleanupJobDetailsController),
+);
+
 router.post(
   "/image-cleanup/failed/:jobId/retry",
   asyncHandler(retryFailedImageCleanupJobController),
 );
+
+router.get("/audit-history", asyncHandler(getQueueAuditHistoryController));
 
 export default router;
