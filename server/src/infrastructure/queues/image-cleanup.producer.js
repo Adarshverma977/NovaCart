@@ -62,3 +62,95 @@ export const getImageCleanupQueueStats = async () => {
     throw error;
   }
 };
+
+export const getFailedImageCleanupJobs = async ({
+  page = 1,
+  limit = 20,
+} = {}) => {
+  if (
+    !Number.isInteger(page) ||
+    !Number.isInteger(limit) ||
+    page < 1 ||
+    limit < 1 ||
+    limit > 100
+  ) {
+    throw new Error("Invalid pagination parameters");
+  }
+
+  try {
+    const start = (page - 1) * limit;
+    const end = start + limit - 1;
+
+    const [jobs, total] = await Promise.all([
+      imageCleanupQueue.getFailed(start, end),
+      imageCleanupQueue.getFailedCount(),
+    ]);
+
+    return {
+      jobs: jobs.map((job) => ({
+        jobId: job.id,
+        fileId: job.data.fileId,
+        failureReason: job.failedReason,
+        attemptsMade: job.attemptsMade,
+        timestamp: job.timestamp,
+        failedAt: job.finishedOn
+          ? new Date(job.finishedOn).toISOString()
+          : null,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  } catch (error) {
+    logger.error("Failed to retrieve failed image cleanup jobs", {
+      message: error.message,
+      page,
+      limit,
+    });
+
+    throw error;
+  }
+};
+
+export const retryFailedImageCleanupJob = async (jobId) => {
+  if (!jobId || typeof jobId !== "string") {
+    throw new Error("Valid cleanup job ID is required");
+  }
+
+  try {
+    const job = await imageCleanupQueue.getJob(jobId);
+
+    if (!job) {
+      return null;
+    }
+
+    const state = await job.getState();
+
+    if (state !== "failed") {
+      throw new Error("Only failed image cleanup jobs can be retried");
+    }
+
+    await job.retry("failed");
+
+    logger.info("Image cleanup job retry requested", {
+      jobId,
+      fileId: job.data.fileId,
+    });
+
+    return {
+      jobId,
+      fileId: job.data.fileId,
+      status: "retry_requested",
+    };
+  } catch (error) {
+    logger.error("Failed to retry image cleanup job", {
+      jobId,
+      message: error.message,
+    });
+
+    throw error;
+  }
+};
