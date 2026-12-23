@@ -92,6 +92,7 @@ export const getFailedImageCleanupJobs = async ({
         fileId: job.data.fileId,
         failureReason: job.failedReason,
         attemptsMade: job.attemptsMade,
+        retryHistory: job.data.retryHistory ?? [],
         timestamp: job.timestamp,
         failedAt: job.finishedOn
           ? new Date(job.finishedOn).toISOString()
@@ -123,9 +124,7 @@ export const retryFailedImageCleanupJob = async (jobId) => {
   try {
     const job = await imageCleanupQueue.getJob(jobId);
 
-    if (!job) {
-      return null;
-    }
+    if (!job) return null;
 
     const state = await job.getState();
 
@@ -147,6 +146,45 @@ export const retryFailedImageCleanupJob = async (jobId) => {
     };
   } catch (error) {
     logger.error("Failed to retry image cleanup job", {
+      jobId,
+      message: error.message,
+    });
+
+    throw error;
+  }
+};
+
+export const getFailedImageCleanupJobDetails = async (jobId) => {
+  if (!jobId || typeof jobId !== "string") {
+    throw new Error("Valid cleanup job ID is required");
+  }
+
+  try {
+    const job = await imageCleanupQueue.getJob(jobId);
+
+    if (!job) return null;
+
+    const state = await job.getState();
+
+    if (state !== "failed") return null;
+
+    return {
+      jobId: job.id,
+      queue: "image-cleanup-queue",
+      fileId: job.data.fileId,
+      status: state,
+      failureReason: job.failedReason,
+      attemptsMade: job.attemptsMade,
+      maximumAttempts: job.opts.attempts ?? 1,
+      retryHistory: job.data.retryHistory ?? [],
+      timestamp: job.timestamp,
+      processedAt: job.processedOn
+        ? new Date(job.processedOn).toISOString()
+        : null,
+      failedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,
+    };
+  } catch (error) {
+    logger.error("Failed to retrieve image cleanup job details", {
       jobId,
       message: error.message,
     });
