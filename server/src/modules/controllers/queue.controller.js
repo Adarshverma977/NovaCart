@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import {
   getImageCleanupQueueStats,
   getFailedImageCleanupJobs,
@@ -127,13 +128,23 @@ export const getFailedImageCleanupJobDetailsController = async (req, res) => {
 };
 
 export const getQueueAuditHistoryController = async (req, res) => {
-  const page = Number(req.query.page ?? 1);
-  const limit = Number(req.query.limit ?? 20);
-  const { jobId, admin } = req.query;
+  const { page: pageQuery, limit: limitQuery, jobId, admin } = req.query;
 
   if (
-    !Number.isInteger(page) ||
-    !Number.isInteger(limit) ||
+    (pageQuery !== undefined && typeof pageQuery !== "string") ||
+    (limitQuery !== undefined && typeof limitQuery !== "string") ||
+    (jobId !== undefined && typeof jobId !== "string") ||
+    (admin !== undefined && typeof admin !== "string")
+  ) {
+    throw new AppError("Invalid audit history query parameters", 400);
+  }
+
+  const page = Number(pageQuery ?? 1);
+  const limit = Number(limitQuery ?? 20);
+
+  if (
+    !Number.isSafeInteger(page) ||
+    !Number.isSafeInteger(limit) ||
     page < 1 ||
     limit < 1 ||
     limit > 100
@@ -141,18 +152,25 @@ export const getQueueAuditHistoryController = async (req, res) => {
     throw new AppError("Invalid pagination parameters", 400);
   }
 
+  const normalizedJobId = jobId?.trim();
+  const normalizedAdmin = admin?.trim();
+
   if (
-    (jobId !== undefined && (typeof jobId !== "string" || !jobId.trim())) ||
-    (admin !== undefined && (typeof admin !== "string" || !admin.trim()))
+    (jobId !== undefined && !normalizedJobId) ||
+    (admin !== undefined && !normalizedAdmin)
   ) {
     throw new AppError("Invalid audit history filters", 400);
+  }
+
+  if (normalizedAdmin && !mongoose.isValidObjectId(normalizedAdmin)) {
+    throw new AppError("Invalid admin ID", 400);
   }
 
   const result = await getQueueAuditHistory({
     page,
     limit,
-    jobId,
-    admin,
+    jobId: normalizedJobId,
+    admin: normalizedAdmin,
   });
 
   return sendSuccess(res, {

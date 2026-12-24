@@ -6,7 +6,6 @@ const queueAuditSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
     queueName: {
       type: String,
@@ -16,7 +15,6 @@ const queueAuditSchema = new mongoose.Schema(
     jobId: {
       type: String,
       required: true,
-      index: true,
     },
     fileId: {
       type: String,
@@ -47,8 +45,19 @@ const queueAuditSchema = new mongoose.Schema(
   },
 );
 
-queueAuditSchema.index({ admin: 1, createdAt: -1 });
-queueAuditSchema.index({ jobId: 1, createdAt: -1 });
+queueAuditSchema.index({ createdAt: -1, _id: -1 });
+
+queueAuditSchema.index({
+  admin: 1,
+  createdAt: -1,
+  _id: -1,
+});
+
+queueAuditSchema.index({
+  jobId: 1,
+  createdAt: -1,
+  _id: -1,
+});
 
 const QueueAudit = mongoose.model("QueueAudit", queueAuditSchema);
 

@@ -51,8 +51,8 @@ export const getQueueAuditHistory = async ({
   admin,
 } = {}) => {
   if (
-    !Number.isInteger(page) ||
-    !Number.isInteger(limit) ||
+    !Number.isSafeInteger(page) ||
+    !Number.isSafeInteger(limit) ||
     page < 1 ||
     limit < 1 ||
     limit > 100
@@ -60,22 +60,31 @@ export const getQueueAuditHistory = async ({
     throw new Error("Invalid pagination parameters");
   }
 
+  if (
+    (jobId !== undefined && (typeof jobId !== "string" || !jobId.trim())) ||
+    (admin !== undefined && (typeof admin !== "string" || !admin.trim()))
+  ) {
+    throw new Error("Invalid audit history filters");
+  }
+
   const filter = {};
 
-  if (jobId) filter.jobId = jobId;
-  if (admin) filter.admin = admin;
+  if (jobId) filter.jobId = jobId.trim();
+  if (admin) filter.admin = admin.trim();
 
   const skip = (page - 1) * limit;
 
   const [records, total] = await Promise.all([
     QueueAudit.find(filter)
       .populate("admin", "name email")
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
     QueueAudit.countDocuments(filter),
   ]);
+
+  const totalPages = Math.ceil(total / limit);
 
   return {
     records,
@@ -83,7 +92,9 @@ export const getQueueAuditHistory = async ({
       page,
       limit,
       total,
-      totalPages: Math.ceil(total / limit),
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPreviousPage: page > 1 && total > 0,
     },
   };
 };
