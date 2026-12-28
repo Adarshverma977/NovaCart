@@ -21,7 +21,7 @@ import {
   reviewProductSchema,
   removeProductImageSchema,
 } from "../validations/product.validation.js";
-import protect from "../../middlewares/auth.middleware.js";
+import protect, { optionalProtect } from "../../middlewares/auth.middleware.js";
 import authorize from "../../middlewares/authorize.middleware.js";
 import validate from "../../middlewares/validate.middleware.js";
 import asyncHandler from "../../shared/utils/asyncHandler.js";
@@ -55,6 +55,7 @@ router.post(
   "/:productId/images",
   protect,
   authorize("seller"),
+  validate(getProductSchema),
   uploadProductImages,
   asyncHandler(uploadProductImagesController),
 );
@@ -101,6 +102,7 @@ router.delete(
 
 router.get(
   "/:productId",
+  optionalProtect,
   validate(getProductSchema),
   asyncHandler(getProductController),
 );

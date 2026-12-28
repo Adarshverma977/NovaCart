@@ -44,16 +44,23 @@ export const getPublicProductsController = async (req, res) => {
 };
 
 export const getProductController = async (req, res) => {
-  const product = await getProductById(
-    req.validated.params.productId,
-    req.user?.role === "seller" ? req.user._id : null,
-  );
+  const productId = req.validated.params.productId;
+  const user = req.user;
 
-  if (
-    product.status !== "active" &&
-    req.user?.role !== "admin" &&
-    product.seller._id.toString() !== req.user?._id.toString()
-  ) {
+  const sellerId = user?.role === "seller" ? user._id : null;
+
+  const product = await getProductById(productId, sellerId);
+
+  const productSellerId = product.seller?._id
+    ? product.seller._id.toString()
+    : product.seller?.toString();
+
+  const isOwner =
+    user?.role === "seller" && productSellerId === user._id.toString();
+
+  const isAdmin = user?.role === "admin";
+
+  if (product.status !== "active" && !isOwner && !isAdmin) {
     throw new AppError("Product not found", 404);
   }
 
@@ -111,7 +118,7 @@ export const deleteProductController = async (req, res) => {
 
 export const uploadProductImagesController = async (req, res) => {
   const images = await uploadProductImages(
-    req.params.productId,
+    req.validated.params.productId,
     req.user._id,
     req.files,
   );
