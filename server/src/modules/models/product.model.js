@@ -27,6 +27,8 @@ const productVariantSchema = new mongoose.Schema(
       required: true,
       trim: true,
       uppercase: true,
+      minlength: 2,
+      maxlength: 60,
     },
     attributes: {
       type: Map,
@@ -42,12 +44,19 @@ const productVariantSchema = new mongoose.Schema(
       type: Number,
       default: null,
       min: 0,
+      validate: {
+        validator(value) {
+          return value === null || value >= this.price;
+        },
+        message: "Compare-at price must be greater than or equal to price",
+      },
     },
     stock: {
       type: Number,
       required: true,
       default: 0,
       min: 0,
+      validate: Number.isSafeInteger,
     },
     isActive: {
       type: Boolean,
@@ -65,7 +74,6 @@ const productSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
     name: {
       type: String,
@@ -96,28 +104,50 @@ const productSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
       required: true,
-      index: true,
     },
     subcategory: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
       default: null,
-      index: true,
     },
     images: {
       type: [productImageSchema],
-      validate: {
-        validator: (images) => images.length <= 10,
-        message: "A product can have a maximum of 10 images",
-      },
+      default: [],
+      validate: [
+        {
+          validator: (images) => images.length <= 10,
+          message: "A product can have a maximum of 10 images",
+        },
+        {
+          validator: (images) =>
+            images.filter((image) => image.isPrimary).length <= 1,
+          message: "Only one primary image is allowed",
+        },
+        {
+          validator: (images) => {
+            const fileIds = images.map((image) => image.fileId);
+            return new Set(fileIds).size === fileIds.length;
+          },
+          message: "Duplicate product image file IDs are not allowed",
+        },
+      ],
     },
     variants: {
       type: [productVariantSchema],
       required: true,
-      validate: {
-        validator: (variants) => variants.length > 0,
-        message: "At least one product variant is required",
-      },
+      validate: [
+        {
+          validator: (variants) => variants.length > 0,
+          message: "At least one product variant is required",
+        },
+        {
+          validator: (variants) => {
+            const skus = variants.map((variant) => variant.sku.toUpperCase());
+            return new Set(skus).size === skus.length;
+          },
+          message: "Duplicate variant SKUs are not allowed",
+        },
+      ],
     },
     tags: {
       type: [String],
@@ -143,6 +173,7 @@ const productSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: 0,
+      validate: Number.isSafeInteger,
     },
   },
   {
@@ -153,9 +184,16 @@ const productSchema = new mongoose.Schema(
 
 productSchema.index({ seller: 1, slug: 1 }, { unique: true });
 
-productSchema.index({ category: 1, status: 1, createdAt: -1 });
+productSchema.index({
+  category: 1,
+  status: 1,
+  createdAt: -1,
+});
 
-productSchema.index({ status: 1, createdAt: -1 });
+productSchema.index({
+  status: 1,
+  createdAt: -1,
+});
 
 productSchema.index({
   name: "text",

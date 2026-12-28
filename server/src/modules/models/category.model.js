@@ -14,6 +14,7 @@ const categorySchema = new mongoose.Schema(
       required: true,
       trim: true,
       lowercase: true,
+      match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
     },
     description: {
       type: String,
@@ -35,17 +36,16 @@ const categorySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
       default: null,
-      index: true,
     },
     isActive: {
       type: Boolean,
       default: true,
-      index: true,
     },
     sortOrder: {
       type: Number,
       default: 0,
       min: 0,
+      validate: Number.isSafeInteger,
     },
     seo: {
       title: {
@@ -74,6 +74,13 @@ categorySchema.index({
   parent: 1,
   isActive: 1,
   sortOrder: 1,
+  name: 1,
+});
+
+categorySchema.index({
+  isActive: 1,
+  sortOrder: 1,
+  name: 1,
 });
 
 const Category = mongoose.model("Category", categorySchema);
