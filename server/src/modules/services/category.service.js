@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Category from "../models/category.model.js";
 import Product from "../models/product.model.js";
 import AppError from "../../shared/errors/AppError.js";
@@ -10,7 +11,11 @@ const createSlug = (value) =>
     .replace(/^-|-$/g, "");
 
 const validateParentCategory = async (parentId, currentCategoryId = null) => {
-  if (!parentId) return;
+  if (!parentId) return null;
+
+  if (!mongoose.isValidObjectId(parentId)) {
+    throw new AppError("Invalid parent category ID", 400);
+  }
 
   if (
     currentCategoryId &&
@@ -31,6 +36,8 @@ const validateParentCategory = async (parentId, currentCategoryId = null) => {
   if (parent.parent) {
     throw new AppError("Only two category levels are supported", 400);
   }
+
+  return parent;
 };
 
 export const createCategory = async (categoryData) => {
@@ -43,12 +50,6 @@ export const createCategory = async (categoryData) => {
 
   await validateParentCategory(parent);
 
-  const existingCategory = await Category.findOne({ slug });
-
-  if (existingCategory) {
-    throw new AppError("Category name already exists", 409);
-  }
-
   try {
     return await Category.create({
       ...otherData,
@@ -58,7 +59,7 @@ export const createCategory = async (categoryData) => {
     });
   } catch (error) {
     if (error.code === 11000) {
-      throw new AppError("Category name already exists", 409);
+      throw new AppError("Category slug already exists", 409);
     }
 
     throw error;
@@ -87,12 +88,14 @@ export const getCategories = async ({
 
   const [categories, total] = await Promise.all([
     Category.find(filter)
-      .sort({ sortOrder: 1, name: 1 })
+      .sort({ sortOrder: 1, name: 1, _id: 1 })
       .skip(skip)
       .limit(limit)
       .lean(),
     Category.countDocuments(filter),
   ]);
+
+  const totalPages = Math.ceil(total / limit);
 
   return {
     categories,
@@ -100,8 +103,8 @@ export const getCategories = async ({
       page,
       limit,
       total,
-      totalPages: Math.ceil(total / limit),
-      hasNextPage: page < Math.ceil(total / limit),
+      totalPages,
+      hasNextPage: page < totalPages,
       hasPreviousPage: page > 1 && total > 0,
     },
   };
@@ -126,6 +129,17 @@ export const updateCategory = async (categoryId, updateData) => {
 
   if (updateData.parent !== undefined) {
     await validateParentCategory(updateData.parent, categoryId);
+
+    if (updateData.parent) {
+      const descendantExists = await Category.exists({
+        _id: updateData.parent,
+        parent: categoryId,
+      });
+
+      if (descendantExists) {
+        throw new AppError("Category hierarchy cycle is not allowed", 400);
+      }
+    }
   }
 
   const updatedFields = { ...updateData };
@@ -136,14 +150,19 @@ export const updateCategory = async (categoryId, updateData) => {
     if (!updatedFields.slug) {
       throw new AppError("Invalid category name", 400);
     }
+  }
 
-    const existingCategory = await Category.findOne({
-      slug: updatedFields.slug,
-      _id: { $ne: categoryId },
+  if (updateData.isActive === false) {
+    const activeChildExists = await Category.exists({
+      parent: categoryId,
+      isActive: true,
     });
 
-    if (existingCategory) {
-      throw new AppError("Category name already exists", 409);
+    if (activeChildExists) {
+      throw new AppError(
+        "Deactivate child categories before deactivating this category",
+        409,
+      );
     }
   }
 
@@ -157,7 +176,7 @@ export const updateCategory = async (categoryId, updateData) => {
     return updatedCategory;
   } catch (error) {
     if (error.code === 11000) {
-      throw new AppError("Category name already exists", 409);
+      throw new AppError("Category slug already exists", 409);
     }
 
     throw error;
