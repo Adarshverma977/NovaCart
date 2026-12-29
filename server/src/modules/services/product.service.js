@@ -125,17 +125,18 @@ const reserveProductSkus = async (product, sellerId, variants, session) => {
     throw new AppError("One or more SKUs already exist", 409);
   }
 
-  const reservations = variants.map((variant) => ({
-    sku: variant.sku,
-    product: product._id,
-    variantId: variant._id,
-    seller: sellerId,
-  }));
-
-  await ProductSku.insertMany(reservations, {
-    session,
-    ordered: true,
-  });
+  await ProductSku.insertMany(
+    variants.map((variant) => ({
+      sku: variant.sku,
+      product: product._id,
+      variantId: variant._id,
+      seller: sellerId,
+    })),
+    {
+      session,
+      ordered: true,
+    },
+  );
 };
 
 const syncProductSkus = async (
@@ -415,14 +416,14 @@ export const getPublicProducts = async ({
 
   const [result] = await Product.aggregate(pipeline);
 
-  const products = result.products;
+  const products = result?.products ?? [];
 
   await Product.populate(products, [
     { path: "category", select: "name slug" },
     { path: "subcategory", select: "name slug" },
   ]);
 
-  const total = result.total[0]?.count ?? 0;
+  const total = result?.total?.[0]?.count ?? 0;
 
   return {
     products,
@@ -690,7 +691,10 @@ export const uploadProductImages = async (productId, sellerId, files) => {
         $expr: {
           $lte: [
             {
-              $add: [{ $size: "$images" }, uploadedImages.length],
+              $add: [
+                { $size: { $ifNull: ["$images", []] } },
+                uploadedImages.length,
+              ],
             },
             10,
           ],
@@ -700,7 +704,7 @@ export const uploadProductImages = async (productId, sellerId, files) => {
         {
           $set: {
             images: {
-              $concatArrays: ["$images", newImages],
+              $concatArrays: [{ $ifNull: ["$images", []] }, newImages],
             },
           },
         },
