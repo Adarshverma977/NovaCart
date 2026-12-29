@@ -37,6 +37,15 @@ const validateParentCategory = async (parentId, currentCategoryId = null) => {
     throw new AppError("Only two category levels are supported", 400);
   }
 
+  const parentHasParent = await Category.exists({
+    _id: parent._id,
+    parent: { $ne: null },
+  });
+
+  if (parentHasParent) {
+    throw new AppError("Only root categories can have subcategories", 400);
+  }
+
   return parent;
 };
 
@@ -81,6 +90,10 @@ export const getCategories = async ({
   if (parent === "root") {
     filter.parent = null;
   } else if (parent) {
+    if (!mongoose.isValidObjectId(parent)) {
+      throw new AppError("Invalid parent category ID", 400);
+    }
+
     filter.parent = parent;
   }
 
@@ -121,6 +134,10 @@ export const getCategoryById = async (categoryId) => {
 };
 
 export const updateCategory = async (categoryId, updateData) => {
+  if (!mongoose.isValidObjectId(categoryId)) {
+    throw new AppError("Invalid category ID", 400);
+  }
+
   const category = await Category.findById(categoryId);
 
   if (!category) {
@@ -128,16 +145,21 @@ export const updateCategory = async (categoryId, updateData) => {
   }
 
   if (updateData.parent !== undefined) {
-    await validateParentCategory(updateData.parent, categoryId);
+    const newParent = await validateParentCategory(
+      updateData.parent,
+      categoryId,
+    );
 
-    if (updateData.parent) {
-      const descendantExists = await Category.exists({
-        _id: updateData.parent,
+    if (!newParent) {
+      const hasChildren = await Category.exists({
         parent: categoryId,
       });
 
-      if (descendantExists) {
-        throw new AppError("Category hierarchy cycle is not allowed", 400);
+      if (hasChildren) {
+        throw new AppError(
+          "A category with child categories cannot become a subcategory",
+          409,
+        );
       }
     }
   }
@@ -170,8 +192,15 @@ export const updateCategory = async (categoryId, updateData) => {
     const updatedCategory = await Category.findByIdAndUpdate(
       categoryId,
       { $set: updatedFields },
-      { new: true, runValidators: true },
+      {
+        new: true,
+        runValidators: true,
+      },
     );
+
+    if (!updatedCategory) {
+      throw new AppError("Category not found", 404);
+    }
 
     return updatedCategory;
   } catch (error) {
@@ -184,6 +213,10 @@ export const updateCategory = async (categoryId, updateData) => {
 };
 
 export const deleteCategory = async (categoryId) => {
+  if (!mongoose.isValidObjectId(categoryId)) {
+    throw new AppError("Invalid category ID", 400);
+  }
+
   const category = await Category.findById(categoryId);
 
   if (!category) {
