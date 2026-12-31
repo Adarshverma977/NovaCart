@@ -26,6 +26,7 @@ import authorize from "../../middlewares/authorize.middleware.js";
 import validate from "../../middlewares/validate.middleware.js";
 import asyncHandler from "../../shared/utils/asyncHandler.js";
 import { uploadProductImages } from "../../middlewares/upload.middleware.js";
+import requireApprovedSeller from "../../middlewares/approved-seller.middleware.js";
 
 const router = Router();
 
@@ -47,6 +48,7 @@ router.post(
   "/",
   protect,
   authorize("seller"),
+  requireApprovedSeller,
   validate(createProductSchema),
   asyncHandler(createProductController),
 );
@@ -55,6 +57,7 @@ router.post(
   "/:productId/images",
   protect,
   authorize("seller"),
+  requireApprovedSeller,
   validate(getProductSchema),
   uploadProductImages,
   asyncHandler(uploadProductImagesController),
@@ -64,6 +67,7 @@ router.delete(
   "/:productId/images",
   protect,
   authorize("seller"),
+  requireApprovedSeller,
   validate(removeProductImageSchema),
   asyncHandler(removeProductImageController),
 );
@@ -72,6 +76,7 @@ router.post(
   "/:productId/submit-review",
   protect,
   authorize("seller"),
+  requireApprovedSeller,
   validate(submitProductForReviewSchema),
   asyncHandler(submitProductForReviewController),
 );
@@ -88,6 +93,7 @@ router.patch(
   "/:productId",
   protect,
   authorize("seller"),
+  requireApprovedSeller,
   validate(updateProductSchema),
   asyncHandler(updateProductController),
 );
@@ -96,6 +102,7 @@ router.delete(
   "/:productId",
   protect,
   authorize("seller"),
+  requireApprovedSeller,
   validate(getProductSchema),
   asyncHandler(deleteProductController),
 );
