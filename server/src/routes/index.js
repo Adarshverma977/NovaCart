@@ -8,6 +8,9 @@ import cartRoutes from "../modules/routes/cart.routes.js";
 import wishlistRoutes from "../modules/routes/wishlist.routes.js";
 import addressRoutes from "../modules/routes/address.routes.js";
 import sellerRoutes from "../modules/routes/seller.routes.js";
+import inventoryRoutes from "../modules/routes/inventory.routes.js";
+import couponRoutes from "../modules/routes/coupon.routes.js";
+import orderRoutes from "../modules/routes/order.routes.js";
 
 const router = Router();
 
@@ -20,5 +23,8 @@ router.use("/cart", cartRoutes);
 router.use("/wishlist", wishlistRoutes);
 router.use("/addresses", addressRoutes);
 router.use("/sellers", sellerRoutes);
+router.use("/inventory", inventoryRoutes);
+router.use("/coupons", couponRoutes);
+router.use("/orders", orderRoutes);
 
 export default router;
