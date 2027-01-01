@@ -11,6 +11,7 @@ import sellerRoutes from "../modules/routes/seller.routes.js";
 import inventoryRoutes from "../modules/routes/inventory.routes.js";
 import couponRoutes from "../modules/routes/coupon.routes.js";
 import orderRoutes from "../modules/routes/order.routes.js";
+import paymentRoutes from "../modules/routes/payment.routes.js";
 
 const router = Router();
 
@@ -26,5 +27,6 @@ router.use("/sellers", sellerRoutes);
 router.use("/inventory", inventoryRoutes);
 router.use("/coupons", couponRoutes);
 router.use("/orders", orderRoutes);
+router.use("/payments", paymentRoutes);
 
 export default router;
