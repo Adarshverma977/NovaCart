@@ -9,6 +9,7 @@ import errorMiddleware from "./middlewares/error.middleware.js";
 import { API_PREFIX } from "./shared/constants/app.constants.js";
 import apiRoutes from "./routes/index.js";
 import requestLogger from "./middlewares/request-logger.middleware.js";
+import paymentWebhookRoutes from "./modules/routes/payment-webhook.routes.js";
 
 const app = express();
 
@@ -21,6 +22,15 @@ app.use(
     origin: env.CLIENT_URL,
     credentials: true,
   }),
+);
+
+app.use(
+  `${API_PREFIX}/payments/webhook`,
+  express.raw({
+    type: "application/json",
+    limit: "100kb",
+  }),
+  paymentWebhookRoutes,
 );
 
 app.use(express.json({ limit: "10kb" }));
